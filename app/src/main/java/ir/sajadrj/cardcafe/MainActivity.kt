@@ -9,6 +9,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -22,12 +23,15 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -68,18 +72,22 @@ private fun Cafe(prefs: SharedPreferences) {
     var game by rememberSaveable(stateSaver = saver) { mutableStateOf(load(prefs)) }
     var cleared by remember { mutableIntStateOf(prefs.getInt("cleared", 0).coerceIn(0, stages.size)) }
     var wallet by remember {
+        val upgrades = prefs.getInt("upgrades", 0) and UPGRADE_MASK
+        val savedCapacity = ENERGY_CAP + if ((upgrades and Upgrade.CAPACITY.bit) != 0) 20 else 0
         mutableStateOf(Wallet(
-            energy = prefs.getInt("energy", ENERGY_CAP).coerceIn(0, ENERGY_CAP),
+            energy = prefs.getInt("energy", ENERGY_CAP).coerceIn(0, savedCapacity),
             gems = prefs.getInt("gems", 0).coerceAtLeast(0),
             coins = prefs.getInt("coins", 0).coerceAtLeast(0),
-            anchor = prefs.getLong("energy_anchor", System.currentTimeMillis())
+            anchor = prefs.getLong("energy_anchor", System.currentTimeMillis()),
+            upgrades = upgrades
         ).refresh(System.currentTimeMillis()))
     }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var menu by rememberSaveable { mutableStateOf(false) }
     var help by rememberSaveable { mutableStateOf(false) }
     var reset by rememberSaveable { mutableStateOf(false) }
-    var gemPrompt by rememberSaveable { mutableStateOf(false) }
+    var diamondPrompt by rememberSaveable { mutableStateOf(false) }
+    var shop by rememberSaveable { mutableStateOf(false) }
 
     fun save(next: Session) {
         if (next.game == game && next.wallet == wallet && next.cleared == cleared) return
@@ -87,7 +95,7 @@ private fun Cafe(prefs: SharedPreferences) {
         wallet = next.wallet
         cleared = next.cleared
         prefs.edit().putInt("cleared", cleared).putInt("energy", wallet.energy)
-            .putInt("gems", wallet.gems).putInt("coins", wallet.coins)
+            .putInt("gems", wallet.gems).putInt("coins", wallet.coins).putInt("upgrades", wallet.upgrades)
             .putLong("energy_anchor", wallet.anchor)
             .putString("board", game.encode().joinToString(",")).apply()
     }
@@ -104,17 +112,51 @@ private fun Cafe(prefs: SharedPreferences) {
             delay(1_000)
         }
     }
-    if (gemPrompt) {
+    if (shop) {
         AlertDialog(
-            onDismissRequest = { gemPrompt = false },
-            title = { Text("افزایش انرژی با جم بازی") },
-            text = { Text("یک جمِ به‌دست‌آمده از سفارش را خرج می‌کنی و تا ۲۵ انرژی می‌گیری. سقف انرژی ۱۰۰ است. هیچ پول واقعی خرج نمی‌شود.") },
+            onDismissRequest = { shop = false },
+            title = { Text("ارتقای کافه") },
+            text = {
+                Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("موجودی: " + fa(wallet.coins) + " سکهٔ بازی", fontWeight = FontWeight.Bold)
+                    Text("ارتقا دائمی است و فقط با سکهٔ بازی انجام می‌شود.")
+                    Upgrade.values().forEach { upgrade ->
+                        Text(upgrade.title, fontWeight = FontWeight.Bold)
+                        Text(upgrade.detail, fontSize = 13.sp)
+                        OutlinedButton(
+                            enabled = !wallet.owns(upgrade) && wallet.coins >= upgrade.price,
+                            onClick = {
+                                val snapshot = current()
+                                snapshot.wallet.buy(upgrade, System.currentTimeMillis())?.let {
+                                    save(snapshot.copy(wallet = it))
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(if (wallet.owns(upgrade)) "فعال است" else "ارتقا با " + fa(upgrade.price) + " سکه")
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { shop = false }) { Text("بستن") } }
+        )
+    }
+    if (diamondPrompt) {
+        AlertDialog(
+            onDismissRequest = { diamondPrompt = false },
+            title = { Row(verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                DiamondIcon(); Text("انرژی با الماس")
+            } },
+            text = { Text("با یک الماس بازی تا " + fa(wallet.diamondEnergy) +
+                " انرژی می‌گیری. هیچ پول واقعی خرج نمی‌شود.") },
             confirmButton = { TextButton(onClick = {
                 val snapshot = current()
-                snapshot.wallet.useGem(System.currentTimeMillis())?.let { save(snapshot.copy(wallet = it)) }
-                gemPrompt = false
-            }) { Text("خرج کردن ۱ جم") } },
-            dismissButton = { TextButton(onClick = { gemPrompt = false }) { Text("انصراف") } }
+                snapshot.wallet.useDiamond(System.currentTimeMillis())?.let { save(snapshot.copy(wallet = it)) }
+                diamondPrompt = false
+            }) { Text("خرج کردن ۱ الماس") } },
+            dismissButton = { TextButton(onClick = { diamondPrompt = false }) { Text("انصراف") } }
         )
     }
     BackHandler(enabled = !menu) { menu = true }
@@ -162,10 +204,8 @@ private fun Cafe(prefs: SharedPreferences) {
                             Text(if (menu) "بازگشت" else "مرحله‌ها", color = Cream)
                         }
                     }
-
-
                 }
-                EnergyBar(wallet, now) { gemPrompt = true }
+                EnergyBar(wallet, now, onDiamond = { diamondPrompt = true }, onShop = { shop = true })
                 if (menu) {
                     stages.forEachIndexed { index, stage ->
                         OutlinedButton(
@@ -185,7 +225,7 @@ private fun Cafe(prefs: SharedPreferences) {
                             Text("مشتری: " + customer.name, color = Green, fontWeight = FontWeight.Bold)
                             Text(customer.line, fontSize = 13.sp)
                             Text("پاداش بار اول: " + fa(customer.coins) + " سکهٔ بازی و " +
-                                fa(customer.gems) + " جم", fontSize = 12.sp)
+                                fa(customer.gems) + " الماس", fontSize = 12.sp)
 
                             game.stage.goals.forEach { need ->
                                 Text(need.card.icon + " " + need.card.title + ": " +
@@ -237,23 +277,61 @@ private fun Cafe(prefs: SharedPreferences) {
 }
 
 @Composable
-private fun EnergyBar(wallet: Wallet, now: Long, onGem: () -> Unit) {
-    val waitSeconds = ((REFILL_MS - (now - wallet.anchor).coerceAtLeast(0L) + 999L) / 1_000L)
-        .coerceIn(0L, REFILL_MS / 1_000L).toInt()
+private fun EnergyBar(wallet: Wallet, now: Long, onDiamond: () -> Unit, onShop: () -> Unit) {
+    val waitSeconds = ((wallet.refillMs - (now - wallet.anchor).coerceAtLeast(0L) + 999L) / 1_000L)
+        .coerceIn(0L, wallet.refillMs / 1_000L).toInt()
     Surface(color = Paper, shape = RoundedCornerShape(14.dp)) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 5.dp)) {
-            Text("انرژی: " + fa(wallet.energy) + " از ۱۰۰  •  جم: " + fa(wallet.gems) +
-                "  •  سکهٔ بازی: " + fa(wallet.coins), color = Ink, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-            if (wallet.energy < ENERGY_CAP) {
+            Text("انرژی: " + fa(wallet.energy) + " از " + fa(wallet.capacity) +
+                "  •  سکه: " + fa(wallet.coins), color = Ink, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                DiamondIcon()
+                Text("Diamonds: " + fa(wallet.gems), color = Green,
+                    style = MaterialTheme.typography.labelLarge.copy(textDirection = TextDirection.Ltr))
+            }
+            if (wallet.energy < wallet.capacity) {
                 val seconds = if (waitSeconds % 60 < 10) "۰" + fa(waitSeconds % 60) else fa(waitSeconds % 60)
                 Text("یک انرژی رایگان دیگر تا " + fa(waitSeconds / 60) + ":" + seconds, fontSize = 12.sp)
             }
-            if (wallet.energy < ENERGY_CAP && wallet.gems > 0) {
-                TextButton(onClick = onGem, contentPadding = PaddingValues(horizontal = 0.dp)) {
-                    Text("تا ۲۵ انرژی با ۱ جم بازی")
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick = onShop, contentPadding = PaddingValues(horizontal = 3.dp)) {
+                    Text("ارتقای کافه")
+                }
+                if (wallet.energy < wallet.capacity && wallet.gems > 0) {
+                    TextButton(onClick = onDiamond, contentPadding = PaddingValues(horizontal = 3.dp)) {
+                        Text("انرژی با الماس")
+                    }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun DiamondIcon() {
+    Canvas(Modifier.size(19.dp)) {
+        val w = size.width
+        val h = size.height
+        fun at(x: Float, y: Float) = Offset(w * x, h * y)
+        val silhouette = Path().apply {
+            moveTo(w * 0.10f, h * 0.36f)
+            lineTo(w * 0.27f, h * 0.16f)
+            lineTo(w * 0.73f, h * 0.16f)
+            lineTo(w * 0.90f, h * 0.36f)
+            lineTo(w * 0.50f, h * 0.88f)
+            close()
+        }
+        drawPath(silhouette, Color(0xFF147C98))
+        val facet = Path().apply {
+            moveTo(w * 0.10f, h * 0.36f)
+            lineTo(w * 0.90f, h * 0.36f)
+            lineTo(w * 0.73f, h * 0.16f)
+            lineTo(w * 0.27f, h * 0.16f)
+            close()
+        }
+        drawPath(facet, Color(0xFF72D9E7))
+        drawLine(Color(0xFFB2F0F5), at(0.35f, 0.36f), at(0.50f, 0.84f), strokeWidth = w * 0.035f)
+        drawLine(Color(0xFFB2F0F5), at(0.65f, 0.36f), at(0.50f, 0.84f), strokeWidth = w * 0.035f)
     }
 }
 
@@ -287,7 +365,7 @@ private fun message(game: Game): String = when (game.note) {
     Note.FULL -> "جای خالی نداری. دو کارت را ترکیب کن یا یک کارت اضافی را حذف کن."
     Note.MOVED -> "کارت جابه‌جا شد."
     Note.DISCARDED -> "کارت اضافی حذف شد."
-    Note.NO_ENERGY -> "انرژی تمام شده. منتظر شارژ رایگان بمان یا از جم بازی استفاده کن."
+    Note.NO_ENERGY -> "انرژی تمام شده. منتظر شارژ رایگان بمان یا از الماس بازی استفاده کن."
     Note.SERVED -> "سفارش تحویل داده شد."
 }
 

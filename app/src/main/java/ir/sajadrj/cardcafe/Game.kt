@@ -186,33 +186,61 @@ internal const val ENERGY_CAP = 100
 internal const val REFILL_MS = 5 * 60 * 1000L
 internal const val GEM_REFILL = 25
 
+internal enum class Upgrade(val price: Int, val title: String, val detail: String, val bit: Int) {
+    CAPACITY(35, "باتری بزرگ‌تر", "سقف انرژی از ۱۰۰ به ۱۲۰ می‌رسد و همان لحظه ۲۰ انرژی می‌گیری.", 1),
+    FASTER(55, "شارژ سریع‌تر", "به‌جای هر ۵ دقیقه، هر ۴ دقیقه یک انرژی رایگان می‌گیری.", 2),
+    BOOST(75, "الماس پُرانرژی", "هر الماس به‌جای ۲۵، تا ۳۵ انرژی برمی‌گرداند.", 4)
+}
+
+internal const val UPGRADE_MASK = 7
+
 internal data class Wallet(
     val energy: Int = ENERGY_CAP, val gems: Int = 0,
-    val coins: Int = 0, val anchor: Long
+    val coins: Int = 0, val anchor: Long, val upgrades: Int = 0
 ) {
+    val capacity: Int get() = if (owns(Upgrade.CAPACITY)) ENERGY_CAP + 20 else ENERGY_CAP
+    val refillMs: Long get() = if (owns(Upgrade.FASTER)) 4 * 60 * 1000L else REFILL_MS
+    val diamondEnergy: Int get() = if (owns(Upgrade.BOOST)) GEM_REFILL + 10 else GEM_REFILL
+    fun owns(upgrade: Upgrade): Boolean = (upgrades and upgrade.bit) != 0
+
     fun refresh(now: Long): Wallet {
         if (now < anchor) return copy(anchor = now)
-        if (energy >= ENERGY_CAP) return this
-        val ticks = (now - anchor) / REFILL_MS
+        if (energy >= capacity) return this
+        val ticks = (now - anchor) / refillMs
         if (ticks <= 0L) return this
-        val earned = ticks.coerceAtMost((ENERGY_CAP - energy).toLong()).toInt()
+        val earned = ticks.coerceAtMost((capacity - energy).toLong()).toInt()
         val after = energy + earned
-        return copy(energy = after, anchor = if (after == ENERGY_CAP) now else anchor + earned * REFILL_MS)
+        return copy(energy = after, anchor = if (after == capacity) now else anchor + earned * refillMs)
     }
 
     fun spend(now: Long): Wallet? {
         val current = refresh(now)
         if (current.energy == 0) return null
         return current.copy(energy = current.energy - 1,
-            anchor = if (current.energy == ENERGY_CAP) now else current.anchor)
+            anchor = if (current.energy == current.capacity) now else current.anchor)
     }
 
-    fun useGem(now: Long): Wallet? {
+    fun useDiamond(now: Long): Wallet? {
         val current = refresh(now)
-        if (current.gems < 1 || current.energy == ENERGY_CAP) return null
-        val after = (current.energy + GEM_REFILL).coerceAtMost(ENERGY_CAP)
+        if (current.gems < 1 || current.energy == current.capacity) return null
+        val after = (current.energy + current.diamondEnergy).coerceAtMost(current.capacity)
         return current.copy(energy = after, gems = current.gems - 1,
-            anchor = if (after == ENERGY_CAP) now else current.anchor)
+            anchor = if (after == current.capacity) now else current.anchor)
+    }
+
+    fun buy(upgrade: Upgrade, now: Long): Wallet? {
+        val current = refresh(now)
+        if (current.owns(upgrade) || current.coins < upgrade.price) return null
+        val anchorAfter = if (upgrade == Upgrade.FASTER && current.energy < current.capacity) {
+            val elapsed = (now - current.anchor).coerceIn(0L, current.refillMs - 1)
+            now - elapsed * 4 / 5
+        } else current.anchor
+        return current.copy(
+            energy = current.energy + if (upgrade == Upgrade.CAPACITY) 20 else 0,
+            coins = current.coins - upgrade.price,
+            upgrades = current.upgrades or upgrade.bit,
+            anchor = anchorAfter
+        )
     }
 }
 
