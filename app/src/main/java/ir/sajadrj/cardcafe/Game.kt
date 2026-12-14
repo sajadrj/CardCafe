@@ -1,0 +1,240 @@
+package ir.sajadrj.cardcafe
+
+internal const val COLS = 3
+internal const val SIZE = 15
+
+internal enum class Card(val code: Char, val title: String, val icon: String) {
+    SACK('A', "کیسهٔ بذر", "🧺"),
+    SEED('S', "بذر قهوه", "🌰"),
+    BUSH('B', "بوته", "🌱"),
+    SAPLING('Y', "درختچه", "🌿"),
+    TREE('T', "درخت قهوه", "🌳"),
+    BEAN('C', "دانهٔ برداشت‌شده", "🫘"),
+    GROUNDS('G', "پودر قهوه", "🥄"),
+    COW('W', "گاو", "🐄"),
+    MILK('M', "شیر", "🥛"),
+    LATTE('L', "لاته", "☕"),
+    CREAM('R', "خامه", "🍶"),
+    CREAMY('X', "لاتهٔ خامه‌ای", "🍨"),
+    DOUBLE('D', "لاتهٔ دوبل", "☕☕"),
+    PANTRY('O', "انبار کاکائو", "📦"),
+    COCOA('K', "کاکائو", "🍫"),
+    MOCHA('H', "موکا", "🍫☕"),
+    HOT_CHOC('J', "هات‌چاکلت", "🍫🥛"),
+    DESSERT('F', "دسر شکلاتی", "🍮");
+
+    val harvest: Card? get() = when (this) {
+        SACK -> SEED
+        TREE -> BEAN
+        COW -> MILK
+        PANTRY -> COCOA
+        else -> null
+    }
+
+    companion object {
+        fun fromCode(code: Char): Card? = values().firstOrNull { it.code == code }
+    }
+}
+
+internal data class Recipe(val first: Card, val second: Card, val result: Card)
+
+internal val recipes = listOf(
+    Recipe(Card.SEED, Card.SEED, Card.BUSH),
+    Recipe(Card.BUSH, Card.BUSH, Card.SAPLING),
+    Recipe(Card.SAPLING, Card.SAPLING, Card.TREE),
+    Recipe(Card.BEAN, Card.BEAN, Card.GROUNDS),
+    Recipe(Card.GROUNDS, Card.MILK, Card.LATTE),
+    Recipe(Card.MILK, Card.MILK, Card.CREAM),
+    Recipe(Card.LATTE, Card.CREAM, Card.CREAMY),
+    Recipe(Card.LATTE, Card.LATTE, Card.DOUBLE),
+    Recipe(Card.GROUNDS, Card.COCOA, Card.MOCHA),
+    Recipe(Card.MILK, Card.COCOA, Card.HOT_CHOC),
+    Recipe(Card.CREAM, Card.COCOA, Card.DESSERT)
+)
+
+internal fun merge(a: Card, b: Card): Card? = recipes.firstOrNull {
+    (it.first == a && it.second == b) || (it.first == b && it.second == a)
+}?.result
+
+internal data class Need(val card: Card, val count: Int)
+internal data class Stage(val title: String, val start: String, val goals: List<Need>) {
+    init { require(start.length <= SIZE && start.all { it == '.' || Card.fromCode(it) != null }) }
+    fun board(): List<Card?> = start.padEnd(SIZE, '.').map { Card.fromCode(it) }
+}
+private fun stage(title: String, start: String, vararg targets: Pair<Card, Int>) =
+    Stage(title, start, targets.map { Need(it.first, it.second) })
+
+internal val stages = listOf(
+        stage("بذرهای اول", "ASS", Card.BUSH to 1),
+        stage("بوته‌های دوقلو", "ABSS", Card.SAPLING to 1),
+        stage("درختچهٔ دوم", "AYBSS", Card.TREE to 1),
+        stage("اولین برداشت", "AYBSS", Card.BEAN to 2),
+        stage("پودر تازه", "ATC", Card.GROUNDS to 1),
+        stage("شیر تازه", "W", Card.MILK to 2),
+        stage("اولین لاته", "TW", Card.LATTE to 1),
+        stage("یک سفارش، دو فنجان", "TWG", Card.LATTE to 2),
+        stage("لاته و شیر اضافه", "TWCM", Card.LATTE to 1, Card.MILK to 1),
+        stage("از باغ تا فنجان", "AWYBSS", Card.LATTE to 1),
+        stage("شکلات داغ", "WOM", Card.HOT_CHOC to 1),
+        stage("موکای عصر", "TOG", Card.MOCHA to 2),
+        stage("لاته و دسر", "TWOGM", Card.LATTE to 1, Card.DESSERT to 1),
+        stage("سفارش میز دونفره", "TWOGMR", Card.DOUBLE to 1, Card.MOCHA to 1),
+        stage("جشن کافه", "AWOYBSSG", Card.DOUBLE to 1, Card.CREAMY to 1, Card.DESSERT to 1)
+)
+
+internal data class Customer(val name: String, val line: String, val coins: Int, val gems: Int)
+
+internal val customers = listOf(
+    Customer("ناهید", "برای باغچهٔ کافه یه بوته می‌خوام.", 8, 1),
+    Customer("کیان", "یه درختچه برام آماده می‌کنی؟", 10, 1),
+    Customer("سارا", "جلوی کافه یه درخت قهوه کم داریم.", 12, 1),
+    Customer("آرمان", "دو دانه از اولین برداشت می‌خوام.", 14, 1),
+    Customer("مهسا", "قهوه رو برای فردا آسیاب کن.", 16, 1),
+    Customer("نیما", "دو شیر تازه برای میز صبحانه.", 18, 1),
+    Customer("یلدا", "یه لاته برای من لطفاً.", 20, 1),
+    Customer("آرش", "دو لاته برای ما کنار پنجره.", 22, 1),
+    Customer("رویا", "یه لاته و یه شیر جدا.", 24, 1),
+    Customer("سامان", "یه لاته از قهوهٔ همین باغ.", 28, 1),
+    Customer("ترانه", "برای این هوای سرد یه هات‌چاکلت می‌خوام.", 32, 2),
+    Customer("امیر", "دو موکا برای عصرانه.", 36, 2),
+    Customer("نیلوفر", "یه لاته با دسر شکلاتی لطفاً.", 40, 2),
+    Customer("رامین", "برای میز ما یه دوبل و یه موکا.", 44, 2),
+    Customer("مریم", "برای جشن، دوبل و لاتهٔ خامه‌ای و دسر می‌خوام.", 60, 3)
+)
+
+internal enum class Note { READY, PICKED, HARVESTED, MERGED, NO_RECIPE, FULL, MOVED, DISCARDED, NO_ENERGY, SERVED }
+
+internal data class Game(
+    val level: Int = 0,
+    val cells: List<Card?> = stages[level].board(),
+    val selected: Int? = null,
+    val note: Note = Note.READY,
+    val lastCard: Card? = null,
+    val served: Boolean = false
+) {
+    val stage: Stage get() = stages[level]
+    fun count(card: Card): Int = cells.count { it == card }
+    val won: Boolean get() = served
+    val readyToServe: Boolean get() = !served && stage.goals.all { count(it.card) >= it.count }
+
+    fun serve(): Game {
+        if (!readyToServe) return this
+        val next = cells.toMutableList()
+        stage.goals.forEach { need ->
+            repeat(need.count) { next[next.indexOf(need.card)] = null }
+        }
+        return copy(cells = next, served = true, selected = null, note = Note.SERVED, lastCard = null)
+    }
+    val selectedCard: Card? get() = selected?.let { cells[it] }
+    val canDiscard: Boolean get() = selectedCard?.let { it.harvest == null } == true && !won
+
+    fun tap(at: Int): Game {
+        if (at !in cells.indices || won) return this
+        val card = cells[at]
+        val from = selected
+        if (from == at) return copy(selected = null, note = Note.READY, lastCard = null)
+        val next = cells.toMutableList()
+        if (from == null) {
+            val output = card?.harvest
+            if (output != null) {
+                val open = cells.indexOf(null)
+                if (open < 0) return copy(note = Note.FULL, lastCard = null)
+                next[open] = output
+                return copy(cells = next, note = Note.HARVESTED, lastCard = output)
+            }
+            return if (card != null) copy(selected = at, note = Note.PICKED, lastCard = card) else this
+        }
+        val source = cells[from] ?: return copy(selected = null)
+        if (card == null) {
+            next[from] = null
+            next[at] = source
+            return copy(cells = next, selected = null, note = Note.MOVED, lastCard = source)
+        }
+        val output = merge(source, card)
+            ?: return copy(note = Note.NO_RECIPE, lastCard = null)
+        next[from] = null
+        next[at] = output
+        return copy(cells = next, selected = null, note = Note.MERGED, lastCard = output)
+    }
+
+    fun discard(): Game {
+        val at = selected ?: return this
+        if (!canDiscard) return this
+        val next = cells.toMutableList()
+        next[at] = null
+        return copy(cells = next, selected = null, note = Note.DISCARDED, lastCard = null)
+    }
+
+    fun encode(): List<Int> = listOf(level, selected ?: -1, note.ordinal, lastCard?.ordinal ?: -1, if (served) 1 else 0) +
+        cells.map { it?.ordinal ?: -1 }
+
+    companion object {
+        fun decode(values: List<Int>): Game? {
+            if (values.size != SIZE + 5 || values[0] !in stages.indices) return null
+            val cards = Card.values()
+            if (values.drop(5).any { it < -1 || it >= cards.size }) return null
+            val cells = values.drop(5).map { cards.getOrNull(it) }
+            val selected = values[1].takeIf { it in cells.indices && cells[it]?.let { c -> c.harvest == null } == true }
+            return Game(values[0], cells, selected, Note.values().getOrNull(values[2]) ?: Note.READY,
+                cards.getOrNull(values[3]), values[4] == 1)
+        }
+    }
+}
+
+
+internal const val ENERGY_CAP = 100
+internal const val REFILL_MS = 5 * 60 * 1000L
+internal const val GEM_REFILL = 25
+
+internal data class Wallet(
+    val energy: Int = ENERGY_CAP, val gems: Int = 0,
+    val coins: Int = 0, val anchor: Long
+) {
+    fun refresh(now: Long): Wallet {
+        if (now < anchor) return copy(anchor = now)
+        if (energy >= ENERGY_CAP) return this
+        val ticks = (now - anchor) / REFILL_MS
+        if (ticks <= 0L) return this
+        val earned = ticks.coerceAtMost((ENERGY_CAP - energy).toLong()).toInt()
+        val after = energy + earned
+        return copy(energy = after, anchor = if (after == ENERGY_CAP) now else anchor + earned * REFILL_MS)
+    }
+
+    fun spend(now: Long): Wallet? {
+        val current = refresh(now)
+        if (current.energy == 0) return null
+        return current.copy(energy = current.energy - 1,
+            anchor = if (current.energy == ENERGY_CAP) now else current.anchor)
+    }
+
+    fun useGem(now: Long): Wallet? {
+        val current = refresh(now)
+        if (current.gems < 1 || current.energy == ENERGY_CAP) return null
+        val after = (current.energy + GEM_REFILL).coerceAtMost(ENERGY_CAP)
+        return current.copy(energy = after, gems = current.gems - 1,
+            anchor = if (after == ENERGY_CAP) now else current.anchor)
+    }
+}
+
+internal data class Session(
+    val game: Game, val wallet: Wallet, val cleared: Int = 0
+) {
+    fun tap(at: Int, now: Long): Session {
+        val next = game.tap(at)
+        val current = wallet.refresh(now)
+        val paid = next.cells != game.cells && next.note in listOf(Note.HARVESTED, Note.MERGED)
+        if (!paid) return copy(game = next, wallet = current)
+        val spent = current.spend(now)
+            ?: return copy(game = game.copy(note = Note.NO_ENERGY, lastCard = null), wallet = current)
+        return copy(game = next, wallet = spent)
+    }
+
+    fun serve(): Session {
+        val next = game.serve()
+        if (next == game) return this
+        if (cleared > game.level) return copy(game = next)
+        val prize = customers[game.level]
+        return copy(game = next, cleared = game.level + 1,
+            wallet = wallet.copy(gems = wallet.gems + prize.gems, coins = wallet.coins + prize.coins))
+    }
+}
