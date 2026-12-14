@@ -10,6 +10,14 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.border
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -35,12 +43,12 @@ import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-private val Ink = Color(0xFF3A281F)
-private val Cream = Color(0xFFFFF2D9)
-private val Paper = Color(0xFFFFFAEF)
-private val Green = Color(0xFF155D4F)
-private val Mint = Color(0xFFDAEEE0)
-private val Coffee = Color(0xFFF2D5B4)
+private val Ink = Color(0xFF472619)
+private val Cream = Color(0xFFFFDFA5)
+private val Paper = Color(0xFFFFF3D7)
+private val Green = Color(0xFF397B22)
+private val Mint = Color(0xFFFFE5B0)
+private val Coffee = Color(0xFFFFC66D)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -186,23 +194,23 @@ private fun Cafe(prefs: SharedPreferences) {
             dismissButton = { TextButton(onClick = { reset = false }) { Text("انصراف") } }
         )
     }
-    Box(Modifier.fillMaxSize().background(Cream).safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
+    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF482419), Color(0xFF985021), Color(0xFFF1B45F)))).safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
         key(menu, game.level) {
             Column(Modifier.widthIn(max = 460.dp).fillMaxWidth()
-                .verticalScroll(rememberScrollState()).padding(14.dp),
+                .verticalScroll(rememberScrollState()).padding(10.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Surface(color = Ink, shape = RoundedCornerShape(18.dp)) {
+                GamePanel(dark = true) {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 7.dp),
                         verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text("کافهٔ کارتی", color = Paper, fontWeight = FontWeight.Bold,
+                            Text("☕ کافه کارت", color = Paper, fontWeight = FontWeight.Bold,
                                 style = MaterialTheme.typography.headlineSmall)
                             Text(if (menu) fa(cleared) + " از " + fa(stages.size) + " مرحله" else
                                 "مرحلهٔ " + fa(game.level + 1) + " • " + game.stage.title,
                                 color = Cream, fontSize = 13.sp)
                         }
                         TextButton(onClick = { menu = !menu }) {
-                            Text(if (menu) "بازگشت" else "مرحله‌ها", color = Cream)
+                            Text(if (menu) "◀ بازگشت" else "🗺 مراحل", color = Cream)
                         }
                     }
                 }
@@ -229,12 +237,12 @@ private fun Cafe(prefs: SharedPreferences) {
                             when { index < cleared -> " ✓"; index > cleared -> " (قفل)"; else -> "" }) }
                     }
                 } else {
-                    Surface(color = Mint, shape = RoundedCornerShape(14.dp)) {
+                    GamePanel {
                         Column(Modifier.fillMaxWidth().padding(10.dp)) {
                             val customer = customers[game.level]
-                            Text(chapter(game.level), color = Green, fontWeight = FontWeight.Bold)
+                            Text("✦ " + chapter(game.level), color = Green, fontWeight = FontWeight.Bold)
                             if (game.level >= 15) Text("چالش مهارت: " + fa(game.moves) + " / " + fa(efficiencyTarget(game.level)) + " حرکت • ۲۰ سکه اضافه در اولین تحویل", fontSize = 12.sp)
-                            Text("مشتری: " + customer.name, color = Green, fontWeight = FontWeight.Bold)
+                            Text("👤  " + customer.name, color = Ink, fontWeight = FontWeight.ExtraBold, fontSize = 19.sp)
                             Text(customer.line, fontSize = 13.sp)
                             Text("پاداش بار اول: " + fa(customer.coins) + " سکهٔ بازی و " +
                                 fa(customer.gems) + " الماس", fontSize = 12.sp)
@@ -256,13 +264,15 @@ private fun Cafe(prefs: SharedPreferences) {
                             Text(if (game.level < stages.lastIndex) "مرحلهٔ بعد" else "دیدن مرحله‌ها")
                         }
                     } else {
-                        Text(message(game), color = Ink, fontSize = 13.sp)
+                        Text(message(game), color = Paper, fontSize = 12.sp, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
                         if (game.readyToServe) {
                             Button(onClick = { save(current().serve()) }, modifier = Modifier.fillMaxWidth()) {
                                 Text("تحویل سفارش به مشتری")
                             }
                         }
                     }
+                    GamePanel(dark = true) {
+                    Column(Modifier.padding(7.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     for (row in 0 until SIZE / COLS) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             repeat(COLS) { col ->
@@ -273,14 +283,16 @@ private fun Cafe(prefs: SharedPreferences) {
                             }
                         }
                     }
+                    }
+                    }
                     if (game.canDiscard) {
                         OutlinedButton(onClick = { replaceBoard(game.discard()) }, modifier = Modifier.fillMaxWidth()) {
                             Text("حذف کارت انتخاب‌شده")
                         }
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        TextButton(onClick = { help = true }, modifier = Modifier.weight(1f)) { Text("دستورها") }
-                        TextButton(onClick = { reset = true }, modifier = Modifier.weight(1f)) { Text("شروع دوباره") }
+                        Button(onClick = { help = true }, modifier = Modifier.weight(1f)) { Text("📖 دستورها") }
+                        Button(onClick = { reset = true }, modifier = Modifier.weight(1f)) { Text("↻ شروع دوباره") }
                     }
                 }
             }
@@ -292,28 +304,17 @@ private fun Cafe(prefs: SharedPreferences) {
 private fun EnergyBar(wallet: Wallet, now: Long, onDiamond: () -> Unit, onShop: () -> Unit) {
     val waitSeconds = ((wallet.refillMs - (now - wallet.anchor).coerceAtLeast(0L) + 999L) / 1_000L)
         .coerceIn(0L, wallet.refillMs / 1_000L).toInt()
-    Surface(color = Paper, shape = RoundedCornerShape(14.dp)) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 5.dp)) {
-            Text("انرژی: " + fa(wallet.energy) + " از " + fa(wallet.capacity) +
-                "  •  سکه: " + fa(wallet.coins), color = Ink, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                DiamondIcon()
-                Text("Diamonds: " + fa(wallet.gems), color = Green,
-                    style = MaterialTheme.typography.labelLarge.copy(textDirection = TextDirection.Ltr))
+    GamePanel(dark = true) {
+        Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                ResourceChip("⚡", "${wallet.energy}/${wallet.capacity}", Modifier.weight(1f))
+                ResourceChip("🪙", wallet.coins.toString(), Modifier.weight(1f))
+                ResourceChip("💎", wallet.gems.toString(), Modifier.weight(1f))
             }
-            if (wallet.energy < wallet.capacity) {
-                val seconds = if (waitSeconds % 60 < 10) "۰" + fa(waitSeconds % 60) else fa(waitSeconds % 60)
-                Text("یک انرژی رایگان دیگر تا " + fa(waitSeconds / 60) + ":" + seconds, fontSize = 12.sp)
-            }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(onClick = onShop, contentPadding = PaddingValues(horizontal = 3.dp)) {
-                    Text("ارتقای کافه")
-                }
-                if (wallet.energy < wallet.capacity && wallet.gems > 0) {
-                    TextButton(onClick = onDiamond, contentPadding = PaddingValues(horizontal = 3.dp)) {
-                        Text("انرژی با الماس")
-                    }
-                }
+            if (wallet.energy < wallet.capacity) Text("شارژ رایگان: ${waitSeconds / 60}:${(waitSeconds % 60).toString().padStart(2, '0')}", color = Cream, fontSize = 11.sp)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Button(onClick = onShop, modifier = Modifier.weight(1f), contentPadding = PaddingValues(4.dp)) { Text("🏠 ارتقای کافه", fontSize = 12.sp) }
+                Button(onClick = onDiamond, enabled = wallet.energy < wallet.capacity && wallet.gems > 0, modifier = Modifier.weight(1f), contentPadding = PaddingValues(4.dp)) { Text("💎 انرژی", fontSize = 12.sp) }
             }
         }
     }
@@ -348,23 +349,39 @@ private fun DiamondIcon() {
 }
 
 @Composable
-private fun Tile(card: Card?, active: Boolean, enabled: Boolean, modifier: Modifier, onTap: () -> Unit) {
-    val shade = when {
-        card == null -> Color(0xFFF4E6CF)
-        card.harvest != null -> Mint
-        else -> Coffee
+private fun GamePanel(dark: Boolean = false, content: @Composable () -> Unit) {
+    val shape = RoundedCornerShape(18.dp)
+    Box(Modifier.fillMaxWidth().shadow(5.dp, shape).clip(shape)
+        .background(Brush.verticalGradient(if (dark) listOf(Color(0xFF9B5528), Color(0xFF542B19)) else listOf(Color(0xFFFFF6D9), Color(0xFFFFD58C))))
+        .border(2.dp, Color(0xFFE8A83F), shape).padding(3.dp)) { content() }
+}
+
+@Composable
+private fun ResourceChip(icon: String, value: String, modifier: Modifier) {
+    val shape = RoundedCornerShape(12.dp)
+    Row(modifier.clip(shape).background(Color(0xFF3B2018)).border(1.dp, Color(0xFFD99A42), shape).padding(6.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+        Text(icon, fontSize = 19.sp)
+        Text(value, color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 13.sp, maxLines = 1)
     }
-    Surface(
-        color = shade, shape = RoundedCornerShape(13.dp),
-        border = BorderStroke(if (active) 3.dp else 1.dp, if (active) Green else Color(0xFFC5A781)),
-        modifier = modifier.aspectRatio(1.45f).semantics { selected = active }
-            .clickable(enabled = enabled, role = Role.Button, onClick = onTap)
-    ) {
-        Column(Modifier.padding(2.dp), horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center) {
-            Text(card?.icon ?: "·", fontSize = 23.sp, maxLines = 1)
-            Text(card?.title ?: "جای خالی", color = Ink, fontSize = 11.sp, maxLines = 2)
+}
+
+@Composable
+private fun Tile(card: Card?, active: Boolean, enabled: Boolean, modifier: Modifier, onTap: () -> Unit) {
+    val shape = RoundedCornerShape(12.dp)
+    val top by animateColorAsState(if (active) Color(0xFFFFF5A0) else if (card == null) Color(0xFF9C6037) else if (card.harvest != null) Color(0xFFC5F09A) else Color(0xFFFFF4D0))
+    val bottom by animateColorAsState(if (active) Color(0xFFFFB92D) else if (card == null) Color(0xFF754323) else if (card.harvest != null) Color(0xFF79B74B) else Color(0xFFE9AA55))
+    val scale by animateFloatAsState(if (active) 0.94f else 1f)
+    Box(modifier.aspectRatio(1.35f).graphicsLayer { scaleX = scale; scaleY = scale }
+        .shadow(if (card == null) 0.dp else 4.dp, shape).clip(shape)
+        .background(Brush.verticalGradient(listOf(top, bottom)))
+        .border(if (active) 3.dp else 1.dp, if (active) Color(0xFFFFE34D) else Color(0xFFD9A15B), shape)
+        .semantics { selected = active }.clickable(enabled = enabled, role = Role.Button, onClick = onTap), contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+            Text(card?.icon ?: "·", fontSize = if (card == null) 20.sp else 30.sp, color = Cream, maxLines = 1)
+            if (card != null) Text(card.title, color = Ink, fontWeight = FontWeight.Bold, fontSize = 11.sp, maxLines = 2, textAlign = TextAlign.Center)
         }
+        if (card?.harvest != null) Text("+", color = Green, fontWeight = FontWeight.ExtraBold, modifier = Modifier.align(Alignment.TopEnd).padding(4.dp))
     }
 }
 
