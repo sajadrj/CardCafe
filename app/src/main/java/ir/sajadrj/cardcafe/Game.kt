@@ -21,13 +21,23 @@ internal enum class Card(val code: Char, val title: String, val icon: String) {
     COCOA('K', "کاکائو", "🍫"),
     MOCHA('H', "موکا", "🍫☕"),
     HOT_CHOC('J', "هات‌چاکلت", "🍫🥛"),
-    DESSERT('F', "دسر شکلاتی", "🍮");
+    DESSERT('F', "دسر شکلاتی", "🍮"),
+    BAKERY('P', "فر نانوایی", "🥐"),
+    DOUGH('Q', "خمیر", "🥟"),
+    COOKIE('U', "کوکی", "🍪"),
+    CAKE('V', "کیک شکلاتی", "🍰"),
+    FRUIT_BOX('I', "سبد میوه", "🧺"),
+    FRUIT('E', "توت‌فرنگی", "🍓"),
+    SMOOTHIE('N', "اسموتی", "🥤"),
+    PARFAIT('Z', "پارافه", "🍧");
 
     val harvest: Card? get() = when (this) {
         SACK -> SEED
         TREE -> BEAN
         COW -> MILK
         PANTRY -> COCOA
+        BAKERY -> DOUGH
+        FRUIT_BOX -> FRUIT
         else -> null
     }
 
@@ -49,7 +59,11 @@ internal val recipes = listOf(
     Recipe(Card.LATTE, Card.LATTE, Card.DOUBLE),
     Recipe(Card.GROUNDS, Card.COCOA, Card.MOCHA),
     Recipe(Card.MILK, Card.COCOA, Card.HOT_CHOC),
-    Recipe(Card.CREAM, Card.COCOA, Card.DESSERT)
+    Recipe(Card.CREAM, Card.COCOA, Card.DESSERT),
+    Recipe(Card.DOUGH, Card.DOUGH, Card.COOKIE),
+    Recipe(Card.COOKIE, Card.COCOA, Card.CAKE),
+    Recipe(Card.FRUIT, Card.MILK, Card.SMOOTHIE),
+    Recipe(Card.FRUIT, Card.CREAM, Card.PARFAIT)
 )
 
 internal fun merge(a: Card, b: Card): Card? = recipes.firstOrNull {
@@ -64,7 +78,7 @@ internal data class Stage(val title: String, val start: String, val goals: List<
 private fun stage(title: String, start: String, vararg targets: Pair<Card, Int>) =
     Stage(title, start, targets.map { Need(it.first, it.second) })
 
-internal val stages = listOf(
+private val originalStages = listOf(
         stage("بذرهای اول", "ASS", Card.BUSH to 1),
         stage("بوته‌های دوقلو", "ABSS", Card.SAPLING to 1),
         stage("درختچهٔ دوم", "AYBSS", Card.TREE to 1),
@@ -82,9 +96,28 @@ internal val stages = listOf(
         stage("جشن کافه", "AWOYBSSG", Card.DOUBLE to 1, Card.CREAMY to 1, Card.DESSERT to 1)
 )
 
+internal val chapters = listOf("باغ قهوه", "کافه شکلاتی", "نانوایی", "بار میوه", "کافه بزرگ", "جشنواره")
+internal fun chapter(level: Int): String = chapters[(level / 15).coerceAtMost(chapters.lastIndex)]
+internal val stages = originalStages + (15 until 90).map { level ->
+    val chapter = level / 15
+    val options = when (chapter) {
+        1 -> listOf(Card.MOCHA, Card.HOT_CHOC, Card.DESSERT, Card.CREAMY, Card.DOUBLE)
+        2 -> listOf(Card.COOKIE, Card.CAKE, Card.MOCHA, Card.LATTE, Card.DESSERT)
+        3 -> listOf(Card.SMOOTHIE, Card.PARFAIT, Card.CAKE, Card.COOKIE, Card.CREAMY)
+        else -> listOf(Card.DOUBLE, Card.CAKE, Card.PARFAIT, Card.SMOOTHIE, Card.MOCHA, Card.CREAMY, Card.DESSERT)
+    }
+    val n = level % 15
+    val goals = linkedMapOf(options[n % options.size] to (1 + n / 10))
+    if (n >= 3) goals[options[(n + 1) % options.size]] = 1
+    if (n >= 8) goals[options[(n + 2) % options.size]] = 1
+    val start = when (chapter) { 1 -> "TWO"; 2 -> "TWOP"; else -> "TWOPI" }
+    Stage((if (n == 14) "★ جشن فصل" else chapters[chapter]) + " • " + (n + 1), start,
+        goals.map { Need(it.key, it.value) })
+}
+
 internal data class Customer(val name: String, val line: String, val coins: Int, val gems: Int)
 
-internal val customers = listOf(
+private val originalCustomers = listOf(
     Customer("ناهید", "برای باغچهٔ کافه یه بوته می‌خوام.", 8, 1),
     Customer("کیان", "یه درختچه برام آماده می‌کنی؟", 10, 1),
     Customer("سارا", "جلوی کافه یه درخت قهوه کم داریم.", 12, 1),
@@ -102,6 +135,13 @@ internal val customers = listOf(
     Customer("مریم", "برای جشن، دوبل و لاتهٔ خامه‌ای و دسر می‌خوام.", 60, 3)
 )
 
+internal val customers = originalCustomers + (15 until stages.size).map { level ->
+    Customer(listOf("آوا", "مانی", "هانا", "سام", "رها")[level % 5],
+        if (level % 15 == 14) "سفارش ویژه جشن فصل!" else "سفارش امروز من رو آماده کن.",
+        30 + level * 2 + if (level % 15 == 14) 100 else 0,
+        if (level % 15 == 14) 6 else 2)
+}
+
 internal enum class Note { READY, PICKED, HARVESTED, MERGED, NO_RECIPE, FULL, MOVED, DISCARDED, NO_ENERGY, SERVED }
 
 internal data class Game(
@@ -110,7 +150,8 @@ internal data class Game(
     val selected: Int? = null,
     val note: Note = Note.READY,
     val lastCard: Card? = null,
-    val served: Boolean = false
+    val served: Boolean = false,
+    val moves: Int = 0
 ) {
     val stage: Stage get() = stages[level]
     fun count(card: Card): Int = cells.count { it == card }
@@ -140,7 +181,7 @@ internal data class Game(
                 val open = cells.indexOf(null)
                 if (open < 0) return copy(note = Note.FULL, lastCard = null)
                 next[open] = output
-                return copy(cells = next, note = Note.HARVESTED, lastCard = output)
+                return copy(cells = next, note = Note.HARVESTED, lastCard = output, moves = moves + 1)
             }
             return if (card != null) copy(selected = at, note = Note.PICKED, lastCard = card) else this
         }
@@ -154,7 +195,7 @@ internal data class Game(
             ?: return copy(note = Note.NO_RECIPE, lastCard = null)
         next[from] = null
         next[at] = output
-        return copy(cells = next, selected = null, note = Note.MERGED, lastCard = output)
+        return copy(cells = next, selected = null, note = Note.MERGED, lastCard = output, moves = moves + 1)
     }
 
     fun discard(): Game {
@@ -166,17 +207,17 @@ internal data class Game(
     }
 
     fun encode(): List<Int> = listOf(level, selected ?: -1, note.ordinal, lastCard?.ordinal ?: -1, if (served) 1 else 0) +
-        cells.map { it?.ordinal ?: -1 }
+        cells.map { it?.ordinal ?: -1 } + moves
 
     companion object {
         fun decode(values: List<Int>): Game? {
-            if (values.size != SIZE + 5 || values[0] !in stages.indices) return null
+            if (values.size !in listOf(SIZE + 5, SIZE + 6) || values[0] !in stages.indices) return null
             val cards = Card.values()
-            if (values.drop(5).any { it < -1 || it >= cards.size }) return null
-            val cells = values.drop(5).map { cards.getOrNull(it) }
+            if (values.drop(5).take(SIZE).any { it < -1 || it >= cards.size }) return null
+            val cells = values.drop(5).take(SIZE).map { cards.getOrNull(it) }
             val selected = values[1].takeIf { it in cells.indices && cells[it]?.let { c -> c.harvest == null } == true }
             return Game(values[0], cells, selected, Note.values().getOrNull(values[2]) ?: Note.READY,
-                cards.getOrNull(values[3]), values[4] == 1)
+                cards.getOrNull(values[3]), values[4] == 1, values.getOrNull(SIZE + 5)?.coerceAtLeast(0) ?: 0)
         }
     }
 }
@@ -262,7 +303,17 @@ internal data class Session(
         if (next == game) return this
         if (cleared > game.level) return copy(game = next)
         val prize = customers[game.level]
+        val bonus = if (game.level >= 15 && game.moves <= efficiencyTarget(game.level)) 20 else 0
         return copy(game = next, cleared = game.level + 1,
-            wallet = wallet.copy(gems = wallet.gems + prize.gems, coins = wallet.coins + prize.coins))
+            wallet = wallet.copy(gems = wallet.gems + prize.gems, coins = wallet.coins + prize.coins + bonus))
     }
+}
+
+internal fun efficiencyTarget(level: Int): Int {
+    fun cost(card: Card): Int = recipes.firstOrNull { it.result == card }?.let { 1 + cost(it.first) + cost(it.second) } ?: 1
+    return stages[level].goals.sumOf { cost(it.card) * it.count } + 2
+}
+internal fun Wallet.claimMilestone(cleared: Int, claimed: Int): Pair<Wallet, Int>? {
+    if (claimed >= cleared / 5) return null
+    return copy(coins = coins + 50, gems = gems + 2, energy = (energy + 20).coerceAtMost(capacity)) to (claimed + 1)
 }

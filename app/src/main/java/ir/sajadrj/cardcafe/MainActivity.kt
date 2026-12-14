@@ -82,6 +82,7 @@ private fun Cafe(prefs: SharedPreferences) {
             upgrades = upgrades
         ).refresh(System.currentTimeMillis()))
     }
+    var claimed by remember { mutableIntStateOf(prefs.getInt("milestones", 0).coerceIn(0, cleared / 5)) }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var menu by rememberSaveable { mutableStateOf(false) }
     var help by rememberSaveable { mutableStateOf(false) }
@@ -96,7 +97,7 @@ private fun Cafe(prefs: SharedPreferences) {
         cleared = next.cleared
         prefs.edit().putInt("cleared", cleared).putInt("energy", wallet.energy)
             .putInt("gems", wallet.gems).putInt("coins", wallet.coins).putInt("upgrades", wallet.upgrades)
-            .putLong("energy_anchor", wallet.anchor)
+            .putLong("energy_anchor", wallet.anchor).putInt("milestones", claimed)
             .putString("board", game.encode().joinToString(",")).apply()
     }
 
@@ -167,7 +168,7 @@ private fun Cafe(prefs: SharedPreferences) {
             text = {
                 Column(Modifier.heightIn(max = 430.dp).verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("وقتی کارتی انتخاب نشده، کیسهٔ بذر، درخت، گاو یا انبار کاکائو را لمس کن تا محصول بگیری. برای ترکیب، دو کارتِ سازگار را یکی‌یکی لمس کن؛ لازم نیست کنار هم باشند. برداشت و ترکیب موفق هرکدام یک انرژی می‌خواهند. وقتی همهٔ اقلام آماده شد، سفارش را تحویل بده.")
+                    Text("وقتی کارتی انتخاب نشده، کیسهٔ بذر، درخت، گاو ، انبار کاکائو، فر نانوایی یا سبد میوه را لمس کن تا محصول بگیری. برای ترکیب، دو کارتِ سازگار را یکی‌یکی لمس کن؛ لازم نیست کنار هم باشند. برداشت و ترکیب موفق هرکدام یک انرژی می‌خواهند. وقتی همهٔ اقلام آماده شد، سفارش را تحویل بده.")
                     recipes.forEach { recipe ->
                         Text(recipe.first.title + " + " + recipe.second.title + " = " + recipe.result.title)
                     }
@@ -196,7 +197,7 @@ private fun Cafe(prefs: SharedPreferences) {
                         Column(Modifier.weight(1f)) {
                             Text("کافهٔ کارتی", color = Paper, fontWeight = FontWeight.Bold,
                                 style = MaterialTheme.typography.headlineSmall)
-                            Text(if (menu) fa(cleared) + " از ۱۵ مرحله" else
+                            Text(if (menu) fa(cleared) + " از " + fa(stages.size) + " مرحله" else
                                 "مرحلهٔ " + fa(game.level + 1) + " • " + game.stage.title,
                                 color = Cream, fontSize = 13.sp)
                         }
@@ -206,8 +207,17 @@ private fun Cafe(prefs: SharedPreferences) {
                     }
                 }
                 EnergyBar(wallet, now, onDiamond = { diamondPrompt = true }, onShop = { shop = true })
+                if (cleared / 5 > claimed) {
+                    Button(onClick = {
+                        wallet.claimMilestone(cleared, claimed)?.let { (reward, count) ->
+                            claimed = count
+                            save(current().copy(wallet = reward))
+                        }
+                    }, modifier = Modifier.fillMaxWidth()) { Text("🎁 صندوق پیشرفت: ۵۰ سکه، ۲ الماس و ۲۰ انرژی") }
+                }
                 if (menu) {
                     stages.forEachIndexed { index, stage ->
+                        if (index % 15 == 0) Text(chapter(index), fontWeight = FontWeight.Bold, color = Green)
                         OutlinedButton(
                             onClick = {
                                 if (index != game.level || game.won) replaceBoard(Game(index))
@@ -222,6 +232,8 @@ private fun Cafe(prefs: SharedPreferences) {
                     Surface(color = Mint, shape = RoundedCornerShape(14.dp)) {
                         Column(Modifier.fillMaxWidth().padding(10.dp)) {
                             val customer = customers[game.level]
+                            Text(chapter(game.level), color = Green, fontWeight = FontWeight.Bold)
+                            if (game.level >= 15) Text("چالش مهارت: " + fa(game.moves) + " / " + fa(efficiencyTarget(game.level)) + " حرکت • ۲۰ سکه اضافه در اولین تحویل", fontSize = 12.sp)
                             Text("مشتری: " + customer.name, color = Green, fontWeight = FontWeight.Bold)
                             Text(customer.line, fontSize = 13.sp)
                             Text("پاداش بار اول: " + fa(customer.coins) + " سکهٔ بازی و " +
