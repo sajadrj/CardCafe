@@ -1,5 +1,8 @@
 # CardCafe
 
+<p align="center"><img src="https://github.com/user-attachments/assets/9c655a79-69d3-431a-99e3-48ab824a3b1a" width="265" alt="CardCafe main menu"></p>
+
+
 [فارسی](#fa) · [Source code](app/src/main/java/ir/sajadrj/cardcafe/Game.kt)
 
 A Kotlin puzzle game for Android. Combine ingredient cards to fill café orders. Each stage sets a target drink or dish and the quantity to make.
